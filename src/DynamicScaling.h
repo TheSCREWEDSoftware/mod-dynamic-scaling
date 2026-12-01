@@ -350,6 +350,10 @@ public:
     ScalingMode GetPlayerMode(Player const* player) const;
     bool IsScalingFor(Player const* player) const;
     static bool IsBot(Player const* player);
+    // The real player whose choices a bot follows: its group's leader, or when the leader is a bot the
+    // highest-ranked real member (assistant, main tank / assist, then join order); nullptr when the bot's group has
+    // no real player online (or it has no group): then the server default applies
+    static Player* GroupReferencePlayer(Player const* bot);
     void LoadPlayerChoice(Player* player);
     void SetPlayerChoice(Player* player, ScalingMode mode);
     static char const* ModeName(ScalingMode mode);

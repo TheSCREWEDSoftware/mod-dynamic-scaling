@@ -23,6 +23,8 @@
  * Not possible without a core hook (global only): MonsterSight, CreatureFamilyAssistanceRadius / Delay / Period,
  * CreatureFamilyFleeAssistanceRadius, CreatureFamilyFleeDelay (see the README).
  *
+ * Bots never choose: a bot follows its group's real leader (GroupReferencePlayer), else the server defaults; bots
+ * are left out of averages and votes.
  * Groups (Temucraft.Difficulty.GroupMode): 3 each player keeps their own; 1 the server picks (the group average, or
  * the server's defaults: GroupMode.ServerPicks); 2 the group votes for one member's settings (ties are random
  * between the picked ones). Bots never count.
@@ -196,6 +198,25 @@ namespace
         std::array<float, S_COUNT> value;
         for (uint8 s = 0; s < S_COUNT; ++s)
             value[s] = OwnValue(data, s);
+
+        // Bots: what their group's real leader has in effect, else the server defaults
+        if (data.bot)
+        {
+            Player* reference = DynamicScalingMgr::GroupReferencePlayer(player);
+            auto ref = reference ? players.find(reference->GetGUID().GetCounter()) : players.end();
+            if (ref != players.end())
+            {
+                Recompute(reference);
+                value = ref->second.value;
+            }
+            else
+                for (uint8 s = 0; s < S_COUNT; ++s)
+                    value[s] = dcfg.limits[s].def;
+            data.value = value;
+            for (uint8 s = 0; s < S_COUNT; ++s)
+                data.factor[s] = dcfg.world[s] > 0.0f ? value[s] / dcfg.world[s] : 1.0f;
+            return;
+        }
 
         Group* group = player->GetGroup();
         if (group && dcfg.groupMode != GroupMode::Own && !data.bot)
@@ -596,7 +617,14 @@ class DynamicScalingDifficulty_Group : public GroupScript
 {
 public:
     DynamicScalingDifficulty_Group() : GroupScript("DynamicScalingDifficulty_Group",
-        { GROUPHOOK_ON_ADD_MEMBER, GROUPHOOK_ON_REMOVE_MEMBER, GROUPHOOK_ON_DISBAND }) { }
+        { GROUPHOOK_ON_ADD_MEMBER, GROUPHOOK_ON_REMOVE_MEMBER, GROUPHOOK_ON_CHANGE_LEADER, GROUPHOOK_ON_DISBAND }) { }
+
+    // bots follow the leader
+    void OnChangeLeader(Group* group, ObjectGuid /*newLeaderGuid*/, ObjectGuid /*oldLeaderGuid*/) override
+    {
+        if (dcfg.enable)
+            RefreshGroup(group);
+    }
 
     void OnAddMember(Group* group, ObjectGuid /*guid*/) override { Changed(group); }
 
@@ -843,6 +871,8 @@ public:
         Player* player = handler->GetPlayer();
         if (!player || !Enabled(handler))
             return true;
+        if (DynamicScalingMgr::IsBot(player))
+            return true;   // bots don't vote
         Group* group = player->GetGroup();
         if (dcfg.groupMode != GroupMode::Vote || !group)
         {

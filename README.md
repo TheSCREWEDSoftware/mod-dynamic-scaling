@@ -130,7 +130,9 @@ Commands (RBAC 104401-104420, `data/sql/db-auth/01_temucraft_difficulty_rbac.sql
 Stored in the characters table `mod_temucraft_difficulty`, per character or per account (`Temucraft.Difficulty.Storage`).
 Groups (`Temucraft.Difficulty.GroupMode`): 3 each keeps their own; 1 the server picks (the members' average or the
 server's defaults); 2 a vote for one member's settings, opened when the group changes, closed when all voted or after
-`Vote.Timeout` seconds (ties and "nobody voted" are random). Bots never count.
+`Vote.Timeout` seconds (ties and "nobody voted" are random). Bots never choose and never vote: a bot in a group follows the values in effect for the group's leader (when the leader
+is a bot, the highest-ranked real member: assistant, then main tank / main assist, then join order); a bot without
+real players in its group uses the server defaults. The same rule picks a bot's `.scaling` mode.
 
 What can be done per player, and how (no core changes):
 

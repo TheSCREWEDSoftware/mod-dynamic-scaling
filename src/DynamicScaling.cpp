@@ -1460,10 +1460,47 @@ bool DynamicScalingMgr::IsScalingFor(Player const* player) const
     return GetPlayerMode(player) != ScalingMode::Off;
 }
 
+Player* DynamicScalingMgr::GroupReferencePlayer(Player const* bot)
+{
+    Group const* group = bot ? bot->GetGroup() : nullptr;
+    if (!group)
+        return nullptr;
+    auto real = [](ObjectGuid guid) -> Player*
+    {
+        Player* member = ObjectAccessor::FindConnectedPlayer(guid);
+        return member && !IsBot(member) ? member : nullptr;
+    };
+    if (Player* leader = real(group->GetLeaderGUID()))
+        return leader;
+    Player* best = nullptr;
+    uint8 bestRank = 0;
+    for (Group::MemberSlot const& slot : group->GetMemberSlots())
+    {
+        uint8 rank = (slot.flags & MEMBER_FLAG_ASSISTANT) ? 3 :
+            (slot.flags & (MEMBER_FLAG_MAINTANK | MEMBER_FLAG_MAINASSIST)) ? 2 : 1;
+        if (rank <= bestRank)
+            continue;   // ties: the one who joined first
+        if (Player* member = real(slot.guid))
+        {
+            best = member;
+            bestRank = rank;
+        }
+    }
+    return best;
+}
+
 ScalingMode DynamicScalingMgr::GetPlayerMode(Player const* player) const
 {
     if (!player || !_config.playerToggle)
         return _config.playerDefault == ScalingMode::Off ? ScalingMode::Simple : _config.playerDefault;
+
+    // Bots never have a choice of their own: they follow their group's real leader, else the server default
+    if (IsBot(player))
+    {
+        player = GroupReferencePlayer(player);
+        if (!player)
+            return _config.playerDefault;
+    }
 
     std::shared_lock lock(_playerLock);
     auto itr = _playerChoices.find(player->GetGUID().GetCounter());
