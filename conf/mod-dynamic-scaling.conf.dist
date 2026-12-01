@@ -769,3 +769,166 @@ DynamicScaling.CooldownReset.PetCooldowns = 0
 
 #
 ###################################################################################################
+#   PERSONAL DIFFICULTY (.temucraft difficulty)
+#
+#    Temucraft.Difficulty.Enable
+#        Description: Players pick their own creature settings (damage, spell damage, health, aggro radius, leash)
+#                     inside the limits below. .temucraft difficulty shows them, .temucraft difficulty set <setting>
+#                     <value> changes one, .temucraft difficulty reset goes back to the server's.
+#        Default:     1 - enabled
+
+Temucraft.Difficulty.Enable = 1
+
+#
+#    Temucraft.Difficulty.Storage
+#        Description: Where the choices are kept.
+#        Default:     0 - per character
+#                     1 - per account (every character of the account shares them)
+
+Temucraft.Difficulty.Storage = 0
+
+#
+#    Temucraft.Difficulty.Instances
+#        Description: The settings also apply in dungeons and raids (never in battlegrounds or arenas).
+#        Default:     1 - enabled
+
+Temucraft.Difficulty.Instances = 1
+
+#
+#    Temucraft.Difficulty.GroupMode
+#        Description: What a group uses when its members picked different settings (bots never count).
+#        Default:     3 - each player keeps their own
+#                     1 - the server picks (GroupMode.ServerPicks)
+#                     2 - the group votes for one member's settings (.temucraft difficulty vote <name>, preview with
+#                         .temucraft difficulty preview <name>); a tie is random between the picked ones
+
+Temucraft.Difficulty.GroupMode = 3
+
+#
+#    Temucraft.Difficulty.GroupMode.ServerPicks
+#        Description: With GroupMode 1: what the group uses.
+#        Default:     0 - the average of its members' settings
+#                     1 - the server's defaults
+
+Temucraft.Difficulty.GroupMode.ServerPicks = 0
+
+#
+#    Temucraft.Difficulty.Vote.Timeout
+#        Description: With GroupMode 2: seconds a vote stays open (it ends sooner when everyone voted). Until it
+#                     ends the server's defaults apply; with no votes at all a member is picked at random.
+#        Default:     60
+
+Temucraft.Difficulty.Vote.Timeout = 60
+
+#
+#    Temucraft.Difficulty.Aggro.SpellId
+#    Temucraft.Difficulty.Aggro.BaseYards
+#        Description: The hidden aura (spell_dbc) that moves each player's aggro radius, and the yards it uses for
+#                     a factor of 1: the aura adds about BaseYards * (your aggro / Rate.Creature.Aggro - 1) yards
+#                     before the core multiplies by Rate.Creature.Aggro.
+#        Default:     150101, 20
+
+Temucraft.Difficulty.Aggro.SpellId = 150101
+Temucraft.Difficulty.Aggro.BaseYards = 20
+
+#
+#    Temucraft.Difficulty.<worldserver key>.Default
+#    Temucraft.Difficulty.<worldserver key>.Min
+#    Temucraft.Difficulty.<worldserver key>.Max
+#        Description: Each setting's default and the range players may pick, in the same units as worldserver.conf
+#                     (rates: 1 = normal; leash: yards). A key left out: Default = the worldserver.conf value,
+#                     Min = half of it, Max = double (aggro 1.5 times, leash the worldserver value: the core's own
+#                     leash comes first, so for longer leashes raise CreatureLeashRadius to the Max you allow).
+#                     Player command names: aggro, leash, damage, spelldamage, hp; add .elite, .rare, .rareelite
+#                     or .worldboss for those creatures (damage.elite...).
+#                     The .Default lines are commented out on purpose: then the worldserver.conf value is the
+#                     default. Remove the # to set another one.
+
+#    aggro radius (Rate.Creature.Aggro)
+# Temucraft.Difficulty.Rate.Creature.Aggro.Default = 1
+Temucraft.Difficulty.Rate.Creature.Aggro.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Aggro.Max = 1.5
+
+#    leash in yards (CreatureLeashRadius)
+# Temucraft.Difficulty.CreatureLeashRadius.Default = 30
+Temucraft.Difficulty.CreatureLeashRadius.Min = 15
+Temucraft.Difficulty.CreatureLeashRadius.Max = 30
+
+#    normal creatures, damage
+# Temucraft.Difficulty.Rate.Creature.Normal.Damage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Normal.Damage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Normal.Damage.Max = 2
+
+#    elite creatures, damage
+# Temucraft.Difficulty.Rate.Creature.Elite.Elite.Damage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.Elite.Damage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.Elite.Damage.Max = 2
+
+#    rare creatures, damage
+# Temucraft.Difficulty.Rate.Creature.Elite.RARE.Damage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.RARE.Damage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.RARE.Damage.Max = 2
+
+#    rare elite creatures, damage
+# Temucraft.Difficulty.Rate.Creature.Elite.RAREELITE.Damage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.RAREELITE.Damage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.RAREELITE.Damage.Max = 2
+
+#    world boss creatures, damage
+# Temucraft.Difficulty.Rate.Creature.Elite.WORLDBOSS.Damage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.WORLDBOSS.Damage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.WORLDBOSS.Damage.Max = 2
+
+#    normal creatures, spell damage
+# Temucraft.Difficulty.Rate.Creature.Normal.SpellDamage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Normal.SpellDamage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Normal.SpellDamage.Max = 2
+
+#    elite creatures, spell damage
+# Temucraft.Difficulty.Rate.Creature.Elite.Elite.SpellDamage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.Elite.SpellDamage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.Elite.SpellDamage.Max = 2
+
+#    rare creatures, spell damage
+# Temucraft.Difficulty.Rate.Creature.Elite.RARE.SpellDamage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.RARE.SpellDamage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.RARE.SpellDamage.Max = 2
+
+#    rare elite creatures, spell damage
+# Temucraft.Difficulty.Rate.Creature.Elite.RAREELITE.SpellDamage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.RAREELITE.SpellDamage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.RAREELITE.SpellDamage.Max = 2
+
+#    world boss creatures, spell damage
+# Temucraft.Difficulty.Rate.Creature.Elite.WORLDBOSS.SpellDamage.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.WORLDBOSS.SpellDamage.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.WORLDBOSS.SpellDamage.Max = 2
+
+#    normal creatures, health
+# Temucraft.Difficulty.Rate.Creature.Normal.HP.Default = 1
+Temucraft.Difficulty.Rate.Creature.Normal.HP.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Normal.HP.Max = 2
+
+#    elite creatures, health
+# Temucraft.Difficulty.Rate.Creature.Elite.Elite.HP.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.Elite.HP.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.Elite.HP.Max = 2
+
+#    rare creatures, health
+# Temucraft.Difficulty.Rate.Creature.Elite.RARE.HP.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.RARE.HP.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.RARE.HP.Max = 2
+
+#    rare elite creatures, health
+# Temucraft.Difficulty.Rate.Creature.Elite.RAREELITE.HP.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.RAREELITE.HP.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.RAREELITE.HP.Max = 2
+
+#    world boss creatures, health
+# Temucraft.Difficulty.Rate.Creature.Elite.WORLDBOSS.HP.Default = 1
+Temucraft.Difficulty.Rate.Creature.Elite.WORLDBOSS.HP.Min = 0.5
+Temucraft.Difficulty.Rate.Creature.Elite.WORLDBOSS.HP.Max = 2
+
+#
+#
+###################################################################################################

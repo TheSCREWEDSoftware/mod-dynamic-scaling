@@ -13,3 +13,6 @@ DELETE FROM `pet_aura` WHERE `spell` = @SimpleBuffSpellID;
 -- Forget the applied file, so a later reinstall runs it again
 DELETE FROM `updates` WHERE `state` = 'MODULE' AND `name` IN ('01_dynamic_scaling_player.sql',
     'dynamic_scaling_player.sql');
+
+-- Personal difficulty (.temucraft difficulty) settings
+DROP TABLE IF EXISTS `mod_temucraft_difficulty`;

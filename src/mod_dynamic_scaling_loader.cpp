@@ -7,6 +7,7 @@ void AddDynamicScalingScripts();
 void AddDynamicScalingCommandScripts();
 void AddDynamicScalingAddonScripts();
 void AddDynamicScalingCooldownScripts();
+void AddDynamicScalingDifficultyScripts();
 
 void Addmod_dynamic_scalingScripts()
 {
@@ -14,4 +15,5 @@ void Addmod_dynamic_scalingScripts()
     AddDynamicScalingCommandScripts();
     AddDynamicScalingAddonScripts();
     AddDynamicScalingCooldownScripts();
+    AddDynamicScalingDifficultyScripts();
 }

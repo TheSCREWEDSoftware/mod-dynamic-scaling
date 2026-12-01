@@ -112,6 +112,54 @@ When a character is deleted for good (`OnPlayerDeleteFromDB`, in the same transa
 `data/sql/db-characters/02_dynamic_scaling_player_cleanup.sql` removes rows left by characters deleted before that;
 it is safe to run again.
 
+## Personal difficulty (Temucraft)
+
+Each player picks their own creature settings for levelling, inside the limits the server sets
+(`Temucraft.Difficulty.*` in the config, `src/DynamicScalingDifficulty.cpp`). The worldserver.conf values stay the
+base: a player's value works as "player value / worldserver value".
+
+Commands (RBAC 104401-104420, `data/sql/db-auth/01_temucraft_difficulty_rbac.sql`; the first five are for players):
+
+- `.temucraft difficulty`: what is in effect for you now, your own values, the allowed range and the server value
+- `.temucraft difficulty set <setting> <value>`: `aggro`, `leash`, `damage`, `spelldamage`, `hp`, plus `.elite`,
+  `.rare`, `.rareelite`, `.worldboss` for those creatures (`hp.elite 1.5`)
+- `.temucraft difficulty reset [setting]`
+- `.temucraft difficulty vote <name|me>` and `.temucraft difficulty preview <name>` (GroupMode 2)
+- `.temucraft difficulty reload` (admin): reads the limits again
+
+Stored in the characters table `mod_temucraft_difficulty`, per character or per account (`Temucraft.Difficulty.Storage`).
+Groups (`Temucraft.Difficulty.GroupMode`): 3 each keeps their own; 1 the server picks (the members' average or the
+server's defaults); 2 a vote for one member's settings, opened when the group changes, closed when all voted or after
+`Vote.Timeout` seconds (ties and "nobody voted" are random). Bots never count.
+
+What can be done per player, and how (no core changes):
+
+| worldserver.conf setting | Where the core reads it | Per player? |
+|---|---|---|
+| `Rate.Creature.<rank>.Damage` | baked into each creature template's DamageModifier at load (ObjectMgr) | yes: UnitScript ModifyMeleeDamage / ModifySpellDamageTaken / ModifyPeriodicDamageAurasTick scale what a creature deals to the player or their pet (weapon attacks and weapon spells) |
+| `Rate.Creature.<rank>.SpellDamage` | Creature::_GetSpellDamageMod in the creature's spell damage bonus | yes: same hooks, the creature's other spells |
+| `Rate.Creature.<rank>.HP` | Creature::_GetHealthMod when the creature picks its level (one health for everyone) | as "effective health": the player's damage to the creature is divided by their factor; the health bar is shared |
+| `Rate.Creature.Aggro` | Creature::GetAggroRange / GetAttackDistance (global rate) | approximately: a hidden aura on the player (spell_dbc 150101, SPELL_AURA_MOD_DETECTED_RANGE) adds or removes about 20 * (factor - 1) yards before the core's rate; exact only with a core hook |
+| `CreatureLeashRadius` | Creature::CanCreatureAttack (global) | shorter only: a creature fighting the player evades once further from home than the player's leash; for longer ones raise the worldserver value to the Max you allow |
+| `MonsterSight` | Creature constructor, m_SightDistance (one per creature) | no (global only) |
+| `CreatureFamilyAssistanceRadius`, `...Delay` | Creature::CallAssistance (global) | no |
+| `CreatureFamilyAssistancePeriod` | the assistance timer in Creature::Update and Unit (global) | no |
+| `CreatureFamilyFleeAssistanceRadius` | Creature::DoFleeToGetAssistance (global) | no |
+| `CreatureFamilyFleeDelay` | Unit fleeing (MoveFleeing duration, global) | no |
+
+The "no" rows need a small core hook (not done: no core changes): an AllCreatureScript hook such as
+`OnCreatureGetAggroRange(Creature const*, Unit const* target, float& range)` called at the end of GetAggroRange and
+GetAttackDistance (exact aggro), and `OnCreatureCallAssistance(Creature*, Unit* target, float& radius, uint32& delay)`,
+`OnCreatureFleeForAssistance(Creature*, Unit* victim, float& radius, uint32& delay)` and
+`OnCreatureSightRange(Creature const*, Unit const* target, float& range)` in CallAssistance, DoFleeToGetAssistance /
+the flee timer and the sight check. With the target known, the module could then use the target player's values.
+
+Client UI for later (now it's chat commands only): a "Difficulty" page (Temucraft options or the character frame)
+with one slider per setting showing the allowed range and the server value, a reset button, the setting in effect
+when grouped, and for GroupMode 2 a vote popup listing the group members with a preview of each one's values; the
+server side would need an addon message channel (like the scaling addon's) to send limits / values and receive
+set / vote.
+
 ## Commands
 
 | Command | Who | What |

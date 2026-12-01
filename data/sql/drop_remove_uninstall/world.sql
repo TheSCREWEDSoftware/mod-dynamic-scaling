@@ -26,3 +26,6 @@ DELETE FROM `updates` WHERE `state` = 'MODULE' AND `name` IN ('01_dynamic_scalin
     -- the names before the files were numbered first
     'dynamic_scaling_01_tables.sql', 'dynamic_scaling_02_zones.sql', 'dynamic_scaling_03_maps_examples.sql',
     'dynamic_scaling_04_creatures.sql');
+
+-- Personal difficulty: the aggro aura (Temucraft.Difficulty.Aggro.SpellId)
+DELETE FROM `spell_dbc` WHERE `ID` = 150101;
