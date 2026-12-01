@@ -94,10 +94,33 @@ local chooser = CreateFrame("Frame", "DynamicScalingChooser", UIParent)
 chooser:SetWidth(660); chooser:SetHeight(330)
 chooser:SetPoint("CENTER", 0, 60)
 chooser:SetFrameStrata("DIALOG")
+chooser:SetToplevel(true)
 Backdrop(chooser)
 MakeMovable(chooser)
 chooser:Hide()
 tinsert(UISpecialFrames, "DynamicScalingChooser")
+
+-- The Temucraft interface's first-login queue (TemucraftFirstLogin, in its FrameXML): the login prompts open one at a
+-- time (starting zone, then this choice, then the tutorial). Without it the choice opens at once, as before.
+local FIRST_LOGIN = "DynamicScaling"
+local function FirstLoginQueue() return type(TemucraftFirstLogin) == "table" and TemucraftFirstLogin.Add and TemucraftFirstLogin end
+local function FirstLoginDone()
+    local queue = FirstLoginQueue()
+    if queue then queue:Done(FIRST_LOGIN) end
+end
+local function AskAtLogin()
+    local queue = FirstLoginQueue()
+    if queue then
+        queue:Add(FIRST_LOGIN, function() chooser:Show() end, function() return chooser:IsShown() end)
+    else
+        chooser:Show()
+    end
+end
+do
+    local queue = FirstLoginQueue()
+    if queue then queue:Expect(FIRST_LOGIN) end   -- until the server answers (or the addon turns itself off)
+end
+chooser:SetScript("OnHide", FirstLoginDone)
 
 local chooserTitle = chooser:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 chooserTitle:SetPoint("TOP", 0, -20)
@@ -406,7 +429,7 @@ local function OnMessage(message)
             incoming = {}
         elseif parts[2] == "HELLO" and askPending then
             askPending = false
-            if ShouldAsk() then chooser:Show() end
+            if ShouldAsk() then AskAtLogin() else FirstLoginDone() end
         elseif parts[2] == "SET" then
             Print("Your scaling is now " .. (MODE_NAMES[state.mode] or "?") .. ".")
             if frame:IsShown() then Send("NEAR") end
@@ -430,6 +453,7 @@ Disable = function()
     askPending = false
     replyTimeout = nil
     chooser:Hide()
+    FirstLoginDone()
     frame:Hide()
     if minimapButton then minimapButton:Hide() end
     events:UnregisterEvent("CHAT_MSG_ADDON")
