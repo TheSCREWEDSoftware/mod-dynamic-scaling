@@ -216,10 +216,15 @@ options) opens the window, and the addon has a page in Interface > AddOns (minim
   every creature you can see scales to you.
 - In a zone row, `mode` 0 or a `0/0` window means "never scaled"; any other row is scaled the way the player chose.
 - Caves and other places that AreaTable lists as a zone of their own (Skull Rock in Durotar is zone 6030, with no
-  parent) use the row of the zone around them when they have no row: the smallest zone with a row whose world map
-  box holds them. Give such a place its own row to change that. `.dscale info` says which zone it follows.
-- Summons and pets of a scaled creature (a Burning Blade warlock's Voidwalker Minion) take their summoner's level.
-  Creatures summoned by a player that are not hostile to players (helpers, escorts) never scale, like pets.
+  parent) use their parent zone's row when they have no row: first the list in `DynamicScaling.World.ParentZones`
+  (zone:parent pairs; the default covers our cave zones 6001-6040, 6030 -> 14 Durotar), otherwise the smallest
+  zone around them on the world map that has a scaling row, never a capital city (Orgrimmar's box holds Skull Rock).
+  `.dscale info` says which zone it follows.
+- Summons and pets of a creature (a Burning Blade Apprentice's Voidwalker Minion, a guardian whose template says
+  42-56) always take their summoner's current level, scaled or not, at spawn, when they engage and on updates;
+  their "own" level is the summoner's. Summons of triggers, bunnies and portals are left alone (they often call up
+  something stronger on purpose). `.dscale info` prints the rule that decided a creature's level.
+- Creatures summoned by a player that are not hostile to players (helpers, escorts) never scale, like pets.
   Simple ignores the window; Advanced uses it and the row's other fields.
 
 ## Drop / remove / uninstall

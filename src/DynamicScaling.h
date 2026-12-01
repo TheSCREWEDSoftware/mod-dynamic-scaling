@@ -236,6 +236,8 @@ struct DSConfig
     bool worldScaleOnEngage = true;        // rescale to the player a creature engages
     bool questMinLevel = true;             // lower quest level requirements where the player is scaled
     uint32 worldUpdateInterval = 2000;
+    // cave and sub-zones that AreaTable lists as zones of their own (no parent): zone -> the zone they belong to
+    std::unordered_map<uint32, uint32> worldParentZones;
     uint32 worldRescaleCooldown = 10000;
     bool worldUseDBOverride = false;       // categories from `dynamic_scaling_category` instead of NeverScale
     uint32 worldNeverScale = DS_CAT_NPC_FLAGS | DS_CAT_CIVILIAN | DS_CAT_GUARD | DS_CAT_PVP | DS_CAT_UNATTACKABLE |
@@ -354,6 +356,11 @@ public:
     // highest-ranked real member (assistant, main tank / assist, then join order); nullptr when the bot's group has
     // no real player online (or it has no group): then the server default applies
     static Player* GroupReferencePlayer(Player const* bot);
+    // The creature that summoned or owns this one (a Burning Blade Apprentice's Voidwalker Minion: a guardian made by
+    // SPELL_EFFECT_SUMMON_PET), when it is a creature fighting for itself; nullptr otherwise. Its summons always take
+    // its current level, scaled or not (the core gives a creature's guardian its owner's level; the template's 42-56
+    // must never come back).
+    static Creature* SummonerCreature(Creature const* creature);
     void LoadPlayerChoice(Player* player);
     void SetPlayerChoice(Player* player, ScalingMode mode);
     static char const* ModeName(ScalingMode mode);

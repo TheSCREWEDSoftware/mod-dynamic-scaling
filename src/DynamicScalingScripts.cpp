@@ -39,17 +39,19 @@ namespace
         return creature->CustomData.GetDefault<DSCreatureInfo>(CREATURE_INFO_KEY);
     }
 
-    // The creature that summoned or owns this one (a Burning Blade warlock's Voidwalker Minion), when that creature
-    // is scaled in the open world right now: the summon takes the same level instead of its own template level
-    Creature* ScaledSummoner(Creature* creature)
+    // Summons and pets of a creature always take its current level (scaled or not)
+    Creature* Summoner(Creature* creature) { return DynamicScalingMgr::SummonerCreature(creature); }
+
+    // The summon at its summoner's level; its own level is the summoner's own, so a reset never brings back the
+    // template's (the Voidwalker Minion's 42-56)
+    void FollowSummoner(Creature* creature, DSCreatureInfo* info, Creature* summoner)
     {
-        Unit* owner = creature->GetOwner();
-        if (!owner && creature->IsSummon())
-            owner = creature->ToTempSummon()->GetSummonerUnit();
-        if (!owner || owner == creature || !owner->IsCreature())
-            return nullptr;
-        DSCreatureInfo const* info = owner->ToCreature()->CustomData.Get<DSCreatureInfo>(CREATURE_INFO_KEY);
-        return info && info->scaledLevel ? owner->ToCreature() : nullptr;
+        DSCreatureInfo const* summonerInfo = summoner->CustomData.Get<DSCreatureInfo>(CREATURE_INFO_KEY);
+        info->originalLevel = summonerInfo && summonerInfo->originalLevel ? summonerInfo->originalLevel : summoner->GetLevel();
+        info->worldMode = summonerInfo ? summonerInfo->worldMode : ScalingMode::Off;
+        if (creature->GetLevel() != summoner->GetLevel())
+            sDynamicScaling->RescaleCreature(creature, summoner->GetLevel());
+        info->scaledLevel = summoner->GetLevel() != info->originalLevel ? summoner->GetLevel() : 0;
     }
 
     DSCreatureInfo* FindInfo(Unit const* unit)
@@ -253,6 +255,17 @@ private:
         if (!config.worldEnable)
             return;
 
+        // A summon of a creature comes in at its summoner's level
+        if (Creature* summoner = Summoner(creature))
+        {
+            DSCreatureInfo const* summonerInfo = summoner->CustomData.Get<DSCreatureInfo>(CREATURE_INFO_KEY);
+            info->originalLevel = summonerInfo && summonerInfo->originalLevel ? summonerInfo->originalLevel : summoner->GetLevel();
+            info->worldMode = summonerInfo ? summonerInfo->worldMode : ScalingMode::Off;
+            level = summoner->GetLevel();
+            info->scaledLevel = level != info->originalLevel ? level : 0;
+            return;
+        }
+
         if (!sDynamicScaling->IsCreatureEligible(creature, true))
         {
             // Collective world scaling: creatures this module never scales (quest givers, guards, bosses...) still
@@ -269,20 +282,6 @@ private:
                     level = target;
                     info->scaledLevel = target;
                 }
-            }
-            return;
-        }
-
-        // A summon of a scaled creature comes in at its summoner's level
-        if (Creature* summoner = ScaledSummoner(creature))
-        {
-            if (summoner->GetLevel() != level)
-            {
-                level = summoner->GetLevel();
-                info->scaledLevel = level;
-                if (DSCreatureInfo const* summonerInfo = summoner->CustomData.Get<DSCreatureInfo>(CREATURE_INFO_KEY))
-                    info->worldMode = summonerInfo->worldMode;
-                info->cooldown = int32(config.worldRescaleCooldown);
             }
             return;
         }
@@ -371,6 +370,13 @@ private:
         bool settingsChanged = info->settingsVersion != sDynamicScaling->GetSettingsVersion();
         info->settingsVersion = sDynamicScaling->GetSettingsVersion();
 
+        // Summons of a creature keep their summoner's current level, wherever they are
+        if (Creature* summoner = Summoner(creature))
+        {
+            FollowSummoner(creature, info, summoner);
+            return;
+        }
+
         // Is this place scaled at all (for either mode)?
         ZoneSettings settings;
         bool scaledPlace = sDynamicScaling->GetZoneSettings(creature->GetMapId(), creature->GetZoneId(),
@@ -393,19 +399,6 @@ private:
 
         if (!info->originalLevel)
             info->originalLevel = creature->GetLevel();
-
-        // Summons of a scaled creature keep their summoner's level
-        if (Creature* summoner = ScaledSummoner(creature))
-        {
-            if (summoner->GetLevel() != creature->GetLevel())
-            {
-                if (DSCreatureInfo const* summonerInfo = summoner->CustomData.Get<DSCreatureInfo>(CREATURE_INFO_KEY))
-                    info->worldMode = summonerInfo->worldMode;
-                sDynamicScaling->RescaleCreature(creature, summoner->GetLevel());
-                info->cooldown = int32(config.worldRescaleCooldown);
-            }
-            return;
-        }
 
         bool onlyOptedOut = false;
         ScalingMode mode = ScalingMode::Off;
@@ -576,6 +569,20 @@ public:
         if (!info->originalLevel)
             info->originalLevel = creature->GetLevel();
 
+        // a summon fights at its summoner's level
+        if (Creature* summoner = DynamicScalingMgr::SummonerCreature(creature))
+        {
+            float healthPct = creature->GetHealthPct();
+            DSCreatureInfo const* summonerInfo = summoner->CustomData.Get<DSCreatureInfo>("DynamicScalingCreatureInfo");
+            info->originalLevel = summonerInfo && summonerInfo->originalLevel ? summonerInfo->originalLevel : summoner->GetLevel();
+            if (creature->GetLevel() != summoner->GetLevel())
+            {
+                sDynamicScaling->RescaleCreature(creature, summoner->GetLevel(), false);
+                creature->SetHealth(std::max<uint32>(1, creature->CountPctFromMaxHealth(healthPct)));
+            }
+            return;
+        }
+
         ScalingMode mode = sDynamicScaling->GetPlayerMode(player);
         ZoneSettings settings;
         uint8 target = info->originalLevel;
@@ -585,7 +592,13 @@ public:
             target = sDynamicScaling->ComputeWorldLevel(creature, settings, GroupLevel(player, creature, config),
                 info->originalLevel);
         else
+        {
+            // not scaled here, or never scales: only undo a scaling of ours. A level the core set itself (a
+            // guardian at its owner's level) must not be replaced by the template roll.
+            if (!info->scaledLevel)
+                return;
             mode = ScalingMode::Off;
+        }
 
         if (target == creature->GetLevel())
             return;

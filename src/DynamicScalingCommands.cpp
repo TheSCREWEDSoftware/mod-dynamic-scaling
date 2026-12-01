@@ -113,6 +113,16 @@ public:
                     info->scaledLevel ? DynamicScalingMgr::ModeName(info->worldMode) : "no", info->healthMult,
                     info->damageMult, info->manaMult, info->armorMult);
 
+            // which rule decides this creature's level
+            if (Creature* summoner = DynamicScalingMgr::SummonerCreature(creature))
+                handler->PSendSysMessage("  rule: summon of {} [{}], follows its level ({} now)", summoner->GetName(),
+                    summoner->GetEntry(), summoner->GetLevel());
+            else if (info && !info->scaledLevel && info->originalLevel && creature->GetLevel() != info->originalLevel)
+                handler->PSendSysMessage("  rule: not scaled by this module; level {} was set by the core or a script",
+                    creature->GetLevel());
+            else if (info && info->scaledLevel)
+                handler->PSendSysMessage("  rule: scaled to the nearest player ({})", DynamicScalingMgr::ModeName(info->worldMode));
+
             if (!creature->GetMap()->Instanceable())
             {
                 std::string reason = sDynamicScaling->NeverScaleReason(creature);

@@ -453,6 +453,17 @@ DynamicScaling.World.ScaleOnEngage = 1
 DynamicScaling.World.UpdateInterval = 2000
 
 #
+#    DynamicScaling.World.ParentZones
+#        Description: Caves and sub-zones that AreaTable lists as zones of their own (no parent zone), as
+#                     zone:parent pairs, comma separated. Without a row of their own they use the parent's row
+#                     (Skull Rock 6030 follows Durotar 14). A zone not listed and without a row uses the smallest
+#                     zone around it on the world map that has a scaling row (never a capital city). The default
+#                     covers the cave zones 6001-6040 of our AreaTable.
+#        Default:     "6001:12,6002:12,6003:12,6004:40,6005:40,6006:1,6007:1,6008:1,6009:1,6010:1,6011:1,6012:85,6013:85,6014:46,6015:46,6016:46,6017:40,6018:3,6019:12,6021:141,6022:141,6023:141,6024:141,6025:215,6026:215,6027:14,6028:14,6029:14,6030:14,6031:1377,6032:490,6033:490,6034:440,6035:440,6036:440,6037:14,6038:17,6039:405,6040:405"
+
+DynamicScaling.World.ParentZones = "6001:12,6002:12,6003:12,6004:40,6005:40,6006:1,6007:1,6008:1,6009:1,6010:1,6011:1,6012:85,6013:85,6014:46,6015:46,6016:46,6017:40,6018:3,6019:12,6021:141,6022:141,6023:141,6024:141,6025:215,6026:215,6027:14,6028:14,6029:14,6030:14,6031:1377,6032:490,6033:490,6034:440,6035:440,6036:440,6037:14,6038:17,6039:405,6040:405"
+
+#
 #    DynamicScaling.World.RescaleCooldown
 #        Description: Milliseconds a creature keeps a level before it may change again.
 #        Default:     10000

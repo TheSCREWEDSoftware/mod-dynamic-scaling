@@ -166,6 +166,19 @@ void DynamicScalingMgr::LoadConfig()
     c.worldScaleOnEngage = sConfigMgr->GetOption<bool>("DynamicScaling.World.ScaleOnEngage", true);
     c.questMinLevel = sConfigMgr->GetOption<bool>("DynamicScaling.World.QuestMinLevel.Enable", true);
     c.worldUpdateInterval = sConfigMgr->GetOption<uint32>("DynamicScaling.World.UpdateInterval", 2000);
+    c.worldParentZones.clear();
+    std::string const parentZones = sConfigMgr->GetOption<std::string>("DynamicScaling.World.ParentZones",
+        "6001:12,6002:12,6003:12,6004:40,6005:40,6006:1,6007:1,6008:1,6009:1,6010:1,6011:1,6012:85,6013:85,6014:46,6015:46,6016:46,6017:40,6018:3,6019:12,6021:141,6022:141,6023:141,6024:141,6025:215,6026:215,6027:14,6028:14,6029:14,6030:14,6031:1377,6032:490,6033:490,6034:440,6035:440,6036:440,6037:14,6038:17,6039:405,6040:405");
+    for (std::string_view pair : Acore::Tokenize(parentZones, ',', false))
+    {
+        std::vector<std::string_view> ids = Acore::Tokenize(pair, ':', false);
+        Optional<uint32> zone = ids.size() == 2 ? Acore::StringTo<uint32>(ids[0]) : std::nullopt;
+        Optional<uint32> parent = ids.size() == 2 ? Acore::StringTo<uint32>(ids[1]) : std::nullopt;
+        if (zone && parent)
+            c.worldParentZones[*zone] = *parent;
+        else
+            LOG_WARN("module", "mod-dynamic-scaling: DynamicScaling.World.ParentZones: '{}' is not zone:parent", pair);
+    }
     c.worldRescaleCooldown = sConfigMgr->GetOption<uint32>("DynamicScaling.World.RescaleCooldown", 10000);
     c.worldUseDBOverride = sConfigMgr->GetOption<bool>("DynamicScaling.World.UseDBOverride", false);
     c.worldNeverScale = ParseCategories(sConfigMgr->GetOption<std::string>("DynamicScaling.World.NeverScale",
@@ -712,6 +725,11 @@ uint32 DynamicScalingMgr::ParentZone(uint32 mapId, uint32 zoneId, WorldObject co
 {
     if (!zoneId)
         return 0;
+    // the hand-made list first (DynamicScaling.World.ParentZones): Skull Rock 6030 -> Durotar 14 ...
+    auto listed = _config.worldParentZones.find(zoneId);
+    if (listed != _config.worldParentZones.end())
+        return listed->second;
+
     uint64 key = (uint64(mapId) << 32) | zoneId;
     {
         std::shared_lock lock(_parentZoneLock);
@@ -735,8 +753,12 @@ uint32 DynamicScalingMgr::ParentZone(uint32 mapId, uint32 zoneId, WorldObject co
     for (uint32 i = 0; i < sAreaTableStore.GetNumRows(); ++i)
     {
         AreaTableEntry const* area = sAreaTableStore.LookupEntry(i);
-        // top level zones of the same map that have a row
-        if (!area || area->ID == zoneId || area->zone || area->mapid != mapId || !_zoneRows.count(area->ID))
+        // top level zones of the same map that have a row; never a capital city (Orgrimmar's box holds Skull Rock,
+        // which is a Durotar cave outside the city) and never a row that doesn't scale
+        if (!area || area->ID == zoneId || area->zone || area->mapid != mapId || (area->flags & AREA_FLAG_CAPITAL))
+            continue;
+        auto row = _zoneRows.find(area->ID);
+        if (row == _zoneRows.end() || row->second.mode == ScalingMode::Off || (!row->second.levelMin && !row->second.levelMax))
             continue;
         float minX, maxX, minY, maxY;
         if (!ZoneWorldBox(area->ID, minX, maxX, minY, maxY))
@@ -1149,7 +1171,17 @@ bool DynamicScalingMgr::PreviewWorldLevels(Creature* creature, Player* player, u
     simple = 0;
     advanced = 0;
 
-    if (!creature->GetMap() || creature->GetMap()->Instanceable() || !IsCreatureEligible(creature, true))
+    if (!creature->GetMap() || creature->GetMap()->Instanceable())
+        return false;
+
+    // summons follow their summoner, in both modes
+    if (Creature* summoner = SummonerCreature(creature))
+    {
+        simple = advanced = summoner->GetLevel();
+        return true;
+    }
+
+    if (!IsCreatureEligible(creature, true))
         return false;
 
     ZoneSettings settings;
@@ -1458,6 +1490,25 @@ bool DynamicScalingMgr::IsScalingFor(Player const* player) const
     if (_config.ignoreBots && IsBot(player))
         return false;
     return GetPlayerMode(player) != ScalingMode::Off;
+}
+
+Creature* DynamicScalingMgr::SummonerCreature(Creature const* creature)
+{
+    if (!creature)
+        return nullptr;
+    // guardians, minions and totems have an owner; other summons only count when the summoner is a real fighter, not
+    // a trigger, bunny or portal (those often call up something much stronger on purpose, e.g. a level 60 boss)
+    Unit* owner = creature->GetOwner();
+    bool viaOwner = owner != nullptr;
+    if (!owner && creature->IsSummon())
+        owner = const_cast<Creature*>(creature)->ToTempSummon()->GetSummonerUnit();
+    Creature* summoner = owner && owner != creature ? owner->ToCreature() : nullptr;
+    if (!summoner || summoner->GetCharmerOrOwnerGUID().IsPlayer())
+        return nullptr;
+    if (!viaOwner && (summoner->IsTrigger() || summoner->IsTotem() || summoner->HasUnitFlag(UNIT_FLAG_NOT_SELECTABLE) ||
+        summoner->HasUnitFlag(UNIT_FLAG_NON_ATTACKABLE) || (summoner->GetCreatureTemplate()->flags_extra & CREATURE_FLAG_EXTRA_TRIGGER)))
+        return nullptr;
+    return summoner;
 }
 
 Player* DynamicScalingMgr::GroupReferencePlayer(Player const* bot)
