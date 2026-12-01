@@ -20,6 +20,7 @@
 #include "QuestDef.h"
 #include "SpellAuraEffects.h"
 #include "SpellMgr.h"
+#include "TemporarySummon.h"
 #include "Tokenize.h"
 #include "UpdateData.h"
 #include "WorldPacket.h"
@@ -199,6 +200,10 @@ void DynamicScalingMgr::LoadTables()
 {
     _instanceRows.clear();
     _zoneRows.clear();
+    {
+        std::unique_lock lock(_parentZoneLock);
+        _parentZones.clear();
+    }
 
     //                                                   0         1             2       3
     if (QueryResult result = WorldDatabase.Query("SELECT `map_id`, `difficulty`, `mode`, `entry_level_min`, "
@@ -685,8 +690,77 @@ bool DynamicScalingMgr::GetInstanceSettings(Map const* map, InstanceSettings& ou
     return out.mode != ScalingMode::Off || out.levelScaling || out.respawn;
 }
 
+namespace
+{
+    // A zone's world map box (WorldMapArea.dbc) in world coordinates; false if it has none
+    bool ZoneWorldBox(uint32 zoneId, float& minX, float& maxX, float& minY, float& maxY)
+    {
+        float x1 = 0.0f, y1 = 0.0f, x2 = 100.0f, y2 = 100.0f;
+        Zone2MapCoordinates(x1, y1, zoneId);
+        Zone2MapCoordinates(x2, y2, zoneId);
+        if (x1 == 0.0f && y1 == 0.0f && x2 == 100.0f && y2 == 100.0f)
+            return false;
+        minX = std::min(x1, x2);
+        maxX = std::max(x1, x2);
+        minY = std::min(y1, y2);
+        maxY = std::max(y1, y2);
+        return true;
+    }
+}
+
+uint32 DynamicScalingMgr::ParentZone(uint32 mapId, uint32 zoneId, WorldObject const* where) const
+{
+    if (!zoneId)
+        return 0;
+    uint64 key = (uint64(mapId) << 32) | zoneId;
+    {
+        std::shared_lock lock(_parentZoneLock);
+        auto itr = _parentZones.find(key);
+        if (itr != _parentZones.end())
+            return itr->second;
+    }
+
+    // What must lie inside the parent: the zone's own world map box, or else the position asked about
+    float ownMinX = 0.0f, ownMaxX = 0.0f, ownMinY = 0.0f, ownMaxY = 0.0f;
+    if (!ZoneWorldBox(zoneId, ownMinX, ownMaxX, ownMinY, ownMaxY))
+    {
+        if (!where)
+            return 0;   // nothing to go by yet; asked again with a position later
+        ownMinX = ownMaxX = where->GetPositionX();
+        ownMinY = ownMaxY = where->GetPositionY();
+    }
+
+    uint32 parent = 0;
+    float parentSize = 0.0f;
+    for (uint32 i = 0; i < sAreaTableStore.GetNumRows(); ++i)
+    {
+        AreaTableEntry const* area = sAreaTableStore.LookupEntry(i);
+        // top level zones of the same map that have a row
+        if (!area || area->ID == zoneId || area->zone || area->mapid != mapId || !_zoneRows.count(area->ID))
+            continue;
+        float minX, maxX, minY, maxY;
+        if (!ZoneWorldBox(area->ID, minX, maxX, minY, maxY))
+            continue;
+        if (ownMinX < minX || ownMaxX > maxX || ownMinY < minY || ownMaxY > maxY)
+            continue;
+        float size = (maxX - minX) * (maxY - minY);
+        if (!parent || size < parentSize)
+        {
+            parent = area->ID;
+            parentSize = size;
+        }
+    }
+
+    std::unique_lock lock(_parentZoneLock);
+    _parentZones[key] = parent;
+    if (parent)
+        LOG_DEBUG("module", "mod-dynamic-scaling: zone {} (map {}) has no row, uses the row of zone {}", zoneId, mapId,
+            parent);
+    return parent;
+}
+
 bool DynamicScalingMgr::GetZoneSettings(uint32 mapId, uint32 zoneId, uint32 areaId, ZoneSettings& out,
-    ScalingMode playerMode) const
+    ScalingMode playerMode, WorldObject const* where) const
 {
     out = ZoneSettings();
     if (playerMode != ScalingMode::Simple && playerMode != ScalingMode::Advanced)
@@ -694,6 +768,12 @@ bool DynamicScalingMgr::GetZoneSettings(uint32 mapId, uint32 zoneId, uint32 area
 
     if (!_config.enable || !_config.worldEnable)
         return false;
+
+    // A cave or other sub-zone that AreaTable lists as a zone of its own (no parent), with no row: the zone
+    // around it decides (Skull Rock 6030 follows Durotar)
+    if (!FindZoneRow(zoneId) && !(areaId && FindZoneRow(areaId)))
+        if (uint32 parent = ParentZone(mapId, zoneId, where))
+            zoneId = parent;
 
     // Collective with the randomizer: each zone scales inside the bracket it was given (Simple and Advanced alike),
     // or, without Collective.WorldScaling, the randomizer owns open world levels
@@ -974,7 +1054,20 @@ bool DynamicScalingMgr::IsCreatureEligible(Creature* creature, bool world) const
     if (creature->GetCharmerOrOwnerGUID().IsPlayer() || !creature->GetCreatureTemplate())
         return false;
 
+    if (IsFriendlyPlayerSummon(creature))
+        return false;
+
     return !world || CheckWorldEligible(creature, 0, nullptr);
+}
+
+bool DynamicScalingMgr::IsFriendlyPlayerSummon(Creature* creature)
+{
+    // Summoned by a player and not hostile to players (helpers, escorts, quest companions): keeps its own level,
+    // like a pet. A hostile one (a quest boss a player calls up) still scales.
+    if (!creature->IsSummon() || !creature->ToTempSummon()->GetSummonerGUID().IsPlayer())
+        return false;
+    FactionTemplateEntry const* faction = sFactionTemplateStore.LookupEntry(creature->GetCreatureTemplate()->faction);
+    return !faction || !faction->IsHostileToPlayers();
 }
 
 std::string DynamicScalingMgr::NeverScaleReason(Creature* creature) const
@@ -985,6 +1078,9 @@ std::string DynamicScalingMgr::NeverScaleReason(Creature* creature) const
     if (creature->IsPet() || creature->IsTotem() || creature->IsCritter() || creature->IsTrigger() ||
         creature->GetCharmerOrOwnerGUID().IsPlayer())
         return "pet, totem, critter or trigger";
+
+    if (creature->GetCreatureTemplate() && IsFriendlyPlayerSummon(creature))
+        return "summoned by a player (not hostile)";
 
     std::string reason;
     CheckWorldEligible(creature, 0, &reason);
@@ -1058,10 +1154,10 @@ bool DynamicScalingMgr::PreviewWorldLevels(Creature* creature, Player* player, u
 
     ZoneSettings settings;
     if (GetZoneSettings(creature->GetMapId(), creature->GetZoneId(), creature->GetAreaId(), settings,
-        ScalingMode::Simple))
+        ScalingMode::Simple, creature))
         simple = ComputeWorldLevel(creature, settings, player->GetLevel(), own);
     if (GetZoneSettings(creature->GetMapId(), creature->GetZoneId(), creature->GetAreaId(), settings,
-        ScalingMode::Advanced))
+        ScalingMode::Advanced, creature))
         advanced = ComputeWorldLevel(creature, settings, player->GetLevel(), own);
 
     return simple || advanced;
@@ -1125,7 +1221,7 @@ void DynamicScalingMgr::ComputeMultipliers(Creature* creature, DSCreatureInfo* i
     ZoneSettings settings;
     if (info->worldMode != ScalingMode::Advanced ||
         !GetZoneSettings(creature->GetMapId(), creature->GetZoneId(), creature->GetAreaId(), settings,
-        ScalingMode::Advanced))
+        ScalingMode::Advanced, creature))
         return;
 
     info->healthMult = settings.healthMult;
@@ -1388,7 +1484,7 @@ bool DynamicScalingMgr::BlocksQuestCredit(Player const* player, ObjectGuid sourc
 
     ZoneSettings settings;
     if (!GetZoneSettings(creature->GetMapId(), creature->GetZoneId(), creature->GetAreaId(), settings,
-        ScalingMode::Advanced))
+        ScalingMode::Advanced, creature))
         return false;
 
     return int32(creature->GetLevel()) + int32(_config.offQuestCreditLevels) <= int32(player->GetLevel());

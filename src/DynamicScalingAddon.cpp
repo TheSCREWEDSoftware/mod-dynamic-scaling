@@ -70,7 +70,7 @@ namespace
         Map* map = player->GetMap();
         ZoneSettings settings;
         bool scaled = !map->Instanceable() && sDynamicScaling->GetZoneSettings(player->GetMapId(),
-            player->GetZoneId(), player->GetAreaId(), settings, ScalingMode::Advanced);
+            player->GetZoneId(), player->GetAreaId(), settings, ScalingMode::Advanced, player);
         Send(player, Acore::StringFormat("Z\t{}\t{}\t{}\t{}\t{}\t{}", player->GetZoneId(), player->GetAreaId(),
             scaled ? 1 : 0, settings.levelMin, settings.levelMax, map->Instanceable() ? 1 : 0));
     }

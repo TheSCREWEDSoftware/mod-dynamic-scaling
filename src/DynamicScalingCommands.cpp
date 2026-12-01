@@ -90,9 +90,12 @@ public:
             ScalingMode playerMode = sDynamicScaling->GetPlayerMode(player);
             ZoneSettings settings;
             bool active = sDynamicScaling->GetZoneSettings(player->GetMapId(), player->GetZoneId(), player->GetAreaId(),
-                settings, playerMode == ScalingMode::Off ? ScalingMode::Advanced : playerMode);
+                settings, playerMode == ScalingMode::Off ? ScalingMode::Advanced : playerMode, player);
             handler->PSendSysMessage("Zone {} / area {}: {}, your choice: {}", player->GetZoneId(),
                 player->GetAreaId(), active ? "scaling" : "not scaled", DynamicScalingMgr::ModeName(playerMode));
+            if (!sDynamicScaling->FindZoneRow(player->GetZoneId()) && !sDynamicScaling->FindZoneRow(player->GetAreaId()))
+                if (uint32 parent = sDynamicScaling->ParentZone(player->GetMapId(), player->GetZoneId(), player))
+                    handler->PSendSysMessage("  No row of its own: uses the row of zone {} (the zone around it)", parent);
             if (active)
                 handler->PSendSysMessage("  {}: window {}-{} (0 = creature's own), trail {} levels, XP floor {}%",
                     ModeName(settings.mode), settings.levelMin, settings.levelMax, settings.trailLevels,

@@ -165,6 +165,11 @@ options) opens the window, and the addon has a page in Interface > AddOns (minim
 - Creatures look for players within `World.Range` yards; 0 (the default) means the map's visibility distance, so
   every creature you can see scales to you.
 - In a zone row, `mode` 0 or a `0/0` window means "never scaled"; any other row is scaled the way the player chose.
+- Caves and other places that AreaTable lists as a zone of their own (Skull Rock in Durotar is zone 6030, with no
+  parent) use the row of the zone around them when they have no row: the smallest zone with a row whose world map
+  box holds them. Give such a place its own row to change that. `.dscale info` says which zone it follows.
+- Summons and pets of a scaled creature (a Burning Blade warlock's Voidwalker Minion) take their summoner's level.
+  Creatures summoned by a player that are not hostile to players (helpers, escorts) never scale, like pets.
   Simple ignores the window; Advanced uses it and the row's other fields.
 
 ## Drop / remove / uninstall

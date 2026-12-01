@@ -38,6 +38,7 @@ class Creature;
 class Map;
 class Player;
 class Unit;
+class WorldObject;
 
 enum class ScalingMode : uint8
 {
@@ -306,8 +307,13 @@ public:
     bool GetInstanceSettings(Map const* map, InstanceSettings& out) const;
     // Open world: area row, then zone row, then map row, then config. playerMode (Simple or Advanced) picks how
     // the row is used: Simple trails behind the player anywhere, Advanced keeps the row's level window and fields.
+    // A place with no row of its own inside another zone (a cave such as Skull Rock, AreaTable 6030, which has no
+    // parent zone in AreaTable) uses the row of the zone around it; `where` (the creature or player) finds it.
     bool GetZoneSettings(uint32 mapId, uint32 zoneId, uint32 areaId, ZoneSettings& out,
-        ScalingMode playerMode) const;
+        ScalingMode playerMode, WorldObject const* where = nullptr) const;
+    // The zone around a zone that has no row: the smallest zone with a row whose world map box holds it (its own
+    // world map box, or else the position of `where`). 0 if none. Remembered per map and zone.
+    uint32 ParentZone(uint32 mapId, uint32 zoneId, WorldObject const* where) const;
     float GetWorldRange(Map const* map) const;
     InstanceScalingRow const* FindInstanceRow(uint32 mapId, uint8 difficulty) const;
     ZoneScalingRow const* FindZoneRow(uint32 id) const;
@@ -321,6 +327,8 @@ public:
 
     // Creature scaling
     bool IsCreatureEligible(Creature* creature, bool world) const;
+    // Summoned by a player and not hostile to players: never scaled (like pets)
+    static bool IsFriendlyPlayerSummon(Creature* creature);
     // Empty when the creature can scale in the open world, else why not
     std::string NeverScaleReason(Creature* creature) const;
     uint32 GetNeverScaleMask() const { return _config.worldUseDBOverride ? _dbNeverScale : _config.worldNeverScale; }
@@ -367,6 +375,8 @@ private:
 
     std::unordered_map<uint64, InstanceScalingRow> _instanceRows; // key: mapId << 8 | difficulty
     std::unordered_map<uint32, ZoneScalingRow> _zoneRows;
+    mutable std::shared_mutex _parentZoneLock;
+    mutable std::unordered_map<uint64, uint32> _parentZones;      // map << 32 | zone -> zone around it (0 = none)
     std::unordered_map<uint32, bool> _creatureRules;              // creature entry -> always / never scales
     std::unordered_map<uint32, uint32> _questMinLevelBackup;      // quest -> its own minimum level (fallback)
 

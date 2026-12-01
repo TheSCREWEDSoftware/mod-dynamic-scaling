@@ -22,6 +22,7 @@
 #include "QuestDef.h"
 #include "ScriptMgr.h"
 #include "SpellInfo.h"
+#include "TemporarySummon.h"
 #include "World.h"
 
 #include <algorithm>
@@ -36,6 +37,19 @@ namespace
     DSCreatureInfo* GetInfo(Creature* creature)
     {
         return creature->CustomData.GetDefault<DSCreatureInfo>(CREATURE_INFO_KEY);
+    }
+
+    // The creature that summoned or owns this one (a Burning Blade warlock's Voidwalker Minion), when that creature
+    // is scaled in the open world right now: the summon takes the same level instead of its own template level
+    Creature* ScaledSummoner(Creature* creature)
+    {
+        Unit* owner = creature->GetOwner();
+        if (!owner && creature->IsSummon())
+            owner = creature->ToTempSummon()->GetSummonerUnit();
+        if (!owner || owner == creature || !owner->IsCreature())
+            return nullptr;
+        DSCreatureInfo const* info = owner->ToCreature()->CustomData.Get<DSCreatureInfo>(CREATURE_INFO_KEY);
+        return info && info->scaledLevel ? owner->ToCreature() : nullptr;
     }
 
     DSCreatureInfo* FindInfo(Unit const* unit)
@@ -259,6 +273,20 @@ private:
             return;
         }
 
+        // A summon of a scaled creature comes in at its summoner's level
+        if (Creature* summoner = ScaledSummoner(creature))
+        {
+            if (summoner->GetLevel() != level)
+            {
+                level = summoner->GetLevel();
+                info->scaledLevel = level;
+                if (DSCreatureInfo const* summonerInfo = summoner->CustomData.Get<DSCreatureInfo>(CREATURE_INFO_KEY))
+                    info->worldMode = summonerInfo->worldMode;
+                info->cooldown = int32(config.worldRescaleCooldown);
+            }
+            return;
+        }
+
         float range = sDynamicScaling->GetWorldRange(map);
         Player* nearest = nullptr;
         float nearestDist = range * range;
@@ -299,7 +327,7 @@ private:
 
         ScalingMode mode = sDynamicScaling->GetPlayerMode(nearest);
         ZoneSettings settings;
-        if (!sDynamicScaling->GetZoneSettings(map->GetId(), zoneId, areaId, settings, mode))
+        if (!sDynamicScaling->GetZoneSettings(map->GetId(), zoneId, areaId, settings, mode, creature))
             return;
 
         uint8 target = sDynamicScaling->ComputeWorldLevel(creature, settings, nearest->GetLevel(), level);
@@ -346,7 +374,7 @@ private:
         // Is this place scaled at all (for either mode)?
         ZoneSettings settings;
         bool scaledPlace = sDynamicScaling->GetZoneSettings(creature->GetMapId(), creature->GetZoneId(),
-            creature->GetAreaId(), settings, ScalingMode::Advanced);
+            creature->GetAreaId(), settings, ScalingMode::Advanced, creature);
         // Collective world scaling: a creature this module never scales keeps the level it was moved to at spawn
         if (scaledPlace && config.collectiveWorld && !sDynamicScaling->IsCreatureEligible(creature, true))
             return;
@@ -365,6 +393,19 @@ private:
 
         if (!info->originalLevel)
             info->originalLevel = creature->GetLevel();
+
+        // Summons of a scaled creature keep their summoner's level
+        if (Creature* summoner = ScaledSummoner(creature))
+        {
+            if (summoner->GetLevel() != creature->GetLevel())
+            {
+                if (DSCreatureInfo const* summonerInfo = summoner->CustomData.Get<DSCreatureInfo>(CREATURE_INFO_KEY))
+                    info->worldMode = summonerInfo->worldMode;
+                sDynamicScaling->RescaleCreature(creature, summoner->GetLevel());
+                info->cooldown = int32(config.worldRescaleCooldown);
+            }
+            return;
+        }
 
         bool onlyOptedOut = false;
         ScalingMode mode = ScalingMode::Off;
@@ -395,7 +436,7 @@ private:
 
         // The nearest (reference) player's choice decides: Simple trails anywhere, Advanced keeps the window
         sDynamicScaling->GetZoneSettings(creature->GetMapId(), creature->GetZoneId(), creature->GetAreaId(), settings,
-            mode);
+            mode, creature);
         uint8 target = sDynamicScaling->ComputeWorldLevel(creature, settings, reference, info->originalLevel);
         if (target == creature->GetLevel() && mode == info->worldMode && !settingsChanged)
             return;
@@ -540,7 +581,7 @@ public:
         uint8 target = info->originalLevel;
         if (mode != ScalingMode::Off && sDynamicScaling->IsCreatureEligible(creature, true) &&
             sDynamicScaling->GetZoneSettings(creature->GetMapId(), creature->GetZoneId(), creature->GetAreaId(),
-            settings, mode))
+            settings, mode, creature))
             target = sDynamicScaling->ComputeWorldLevel(creature, settings, GroupLevel(player, creature, config),
                 info->originalLevel);
         else
@@ -650,7 +691,7 @@ public:
         ScalingMode mode = sDynamicScaling->GetPlayerMode(player);
         ZoneSettings settings;
         if (mode == ScalingMode::Off || !sDynamicScaling->GetZoneSettings(player->GetMapId(), player->GetZoneId(),
-            player->GetAreaId(), settings, mode))
+            player->GetAreaId(), settings, mode, player))
             return;
 
         if (mode == ScalingMode::Simple)
@@ -906,7 +947,7 @@ private:
             // Each player's own choice: Simple or Advanced settings for this place
             ZoneSettings settings;
             bool scaled = sDynamicScaling->GetZoneSettings(killed->GetMapId(), killed->GetZoneId(),
-                killed->GetAreaId(), settings, sDynamicScaling->GetPlayerMode(player));
+                killed->GetAreaId(), settings, sDynamicScaling->GetPlayerMode(player), killed);
             if (!scaled && config.xpOnlyScaledZones)
                 continue;
 
