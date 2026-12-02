@@ -28,6 +28,7 @@
 #include "Player.h"
 #include "ScriptMgr.h"
 #include "StringFormat.h"
+#include "TemucraftSettingsRegistry.h"
 #include "WorldPacket.h"
 
 #include <algorithm>
@@ -204,7 +205,46 @@ public:
     }
 };
 
+// The open world choice in the Temucraft Settings window (mod-temucraft-player-settings, Scaling and difficulty), the
+// same as .scaling simple | advanced | off. Without that module nobody reads it.
+static void RegisterScalingChoice()
+{
+    TemucraftChoice c;
+    c.id = "dscale_mode";
+    c.category = "scaling";
+    c.order = 0;
+    c.label = "Open world scaling";
+    c.tip = "Simple: creatures trail behind your level anywhere. Advanced: they trail behind you inside each zone's "
+        "level range. No Scaling: creatures keep their own levels. Saved for this character.";
+    c.type = TemucraftChoiceType::Enum;
+    c.options = { { 0, "No Scaling" }, { 0, "Simple" }, { 0, "Advanced" } };
+    c.max = 2.0f;
+    c.since = 1;
+    c.shown = [](Player*) { return sDynamicScaling->Config().enable; };
+    c.changeable = [](Player*) { return sDynamicScaling->Config().playerToggle; };
+    c.get = [](Player* player)
+    {
+        uint32 mode = uint32(sDynamicScaling->GetPlayerMode(player));
+        return mode > 2 ? 1.0f : float(mode);   // Default (255): Simple, as the module treats it
+    };
+    c.defaultValue = [](Player*)
+    {
+        uint32 mode = uint32(sDynamicScaling->Config().playerDefault);
+        return mode > 2 ? 1.0f : float(mode);
+    };
+    c.source = [](Player*) { return std::string("character"); };
+    c.set = [](Player* player, float value)
+    {
+        uint32 v = uint32(value);
+        sDynamicScaling->SetPlayerChoice(player, v == 1 ? ScalingMode::Simple : v == 2 ? ScalingMode::Advanced : ScalingMode::Off);
+        SendMode(player);   // the DynamicScaling addon's window follows
+        return std::string();
+    };
+    TemucraftRegisterChoice(std::move(c));
+}
+
 void AddDynamicScalingAddonScripts()
 {
     new DynamicScalingAddonScript();
+    RegisterScalingChoice();
 }

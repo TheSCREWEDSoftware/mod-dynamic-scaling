@@ -162,6 +162,16 @@ when grouped, and for GroupMode 2 a vote popup listing the group members with a 
 server side would need an addon message channel (like the scaling addon's) to send limits / values and receive
 set / vote.
 
+## Temucraft Settings window
+
+On Temucraft (with mod-temucraft-player-settings and the Temucraft client) the open world choice and the personal
+difficulty are also in the client's Temucraft Settings window, page Scaling and difficulty: a list No Scaling /
+Simple / Advanced (id `dscale_mode`, like `.scaling`; locked when `DynamicScaling.PlayerToggle.Enable = 0`) and one
+slider per personal difficulty setting inside the server's limits (ids `difficulty.<setting>`, like
+`.temucraft difficulty set` / `reset`; RBAC 104402 / 104403; locked when Min = Max; hidden when
+`Temucraft.Difficulty.Enable = 0`). They are registered in `DynamicScalingAddon.cpp` and `DynamicScalingDifficulty.cpp`
+through `src/TemucraftSettingsRegistry.h`, a header-only list: without that module nobody reads it and nothing changes.
+
 ## Commands
 
 | Command | Who | What |

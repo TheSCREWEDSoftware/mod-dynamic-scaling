@@ -49,6 +49,7 @@
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "StringConvert.h"
+#include "TemucraftSettingsRegistry.h"
 #include "World.h"
 #include "WorldConfig.h"
 #include "WorldSession.h"
@@ -355,6 +356,8 @@ namespace
         }
     }
 
+    void RegisterDifficultyChoices();   // the Temucraft Settings window (end of this file)
+
     void LoadPlayer(Player* player)
     {
         PlayerData data;
@@ -557,6 +560,7 @@ public:
     void OnAfterConfigLoad(bool reload) override
     {
         LoadConfig();
+        RegisterDifficultyChoices();
         if (reload)
             RefreshAll();
     }
@@ -929,6 +933,113 @@ public:
         return true;
     }
 };
+
+namespace
+{
+    // The personal difficulty in the Temucraft Settings window (mod-temucraft-player-settings, Scaling and
+    // difficulty): one slider per setting, inside the server's limits, the same as .temucraft difficulty set / reset.
+    // Registered again on every config load (the limits can change). Without that module nobody reads it.
+    void RegisterDifficultyChoices()
+    {
+        char const* const rankLabel[5] = { "Normal creatures", "Elite creatures", "Rare creatures", "Rare elite creatures", "World bosses" };
+        std::string groupNote = dcfg.groupMode == GroupMode::Own ? "" : " In a group the group's choice applies.";
+        for (uint8 s = 0; s < S_COUNT; ++s)
+        {
+            TemucraftChoice c;
+            c.id = "difficulty." + SettingName(s);
+            c.category = "scaling";
+            c.type = TemucraftChoiceType::Number;
+            c.since = 1;
+            c.permission = 104402;   // .temucraft difficulty set
+            if (s == S_AGGRO)
+            {
+                c.group = "Personal difficulty";
+                c.order = 10;
+                c.label = "Creature aggro range";
+                c.tip = "How far creatures notice you (1 = the server's normal range).";
+            }
+            else if (s == S_LEASH)
+            {
+                c.group = "Personal difficulty";
+                c.order = 11;
+                c.label = "How far creatures chase you (yards)";
+                c.tip = "A creature fighting you goes home once it is this far from home. Only shorter than the server's distance works.";
+            }
+            else
+            {
+                uint8 rank = (s - S_DAMAGE) % 5;
+                c.order = 20 + s;
+                c.label = rankLabel[rank];
+                if (s < S_SPELL)
+                {
+                    c.group = "Damage creatures deal to you";
+                    c.tip = "Weapon damage of these creatures to you and your pet (1 = normal).";
+                }
+                else if (s < S_HP)
+                {
+                    c.group = "Spell damage creatures deal to you";
+                    c.tip = "Spell damage of these creatures to you and your pet (1 = normal).";
+                }
+                else
+                {
+                    c.group = "Creature health";
+                    c.tip = "How long these creatures last against you and your pet (1 = normal).";
+                }
+            }
+            c.tip += groupNote;
+            Limits const& l = dcfg.limits[s];
+            c.min = l.min;
+            c.max = l.max;
+            c.step = s == S_LEASH ? 1.0f : 0.05f;
+            c.shown = [](Player* player) { return dcfg.enable && !DynamicScalingMgr::IsBot(player); };
+            c.changeable = [s](Player*) { return dcfg.limits[s].min < dcfg.limits[s].max; };
+            c.get = [s](Player* player)
+            {
+                std::shared_lock guard(lock);
+                auto itr = players.find(player->GetGUID().GetCounter());
+                return itr != players.end() ? OwnValue(itr->second, s) : dcfg.limits[s].def;
+            };
+            c.defaultValue = [s](Player*) { return dcfg.limits[s].def; };
+            c.source = [s](Player* player)
+            {
+                std::shared_lock guard(lock);
+                auto itr = players.find(player->GetGUID().GetCounter());
+                if (itr == players.end() || itr->second.own[s] == UNSET)
+                    return std::string("server");
+                return std::string(dcfg.perAccount ? "account" : "character");
+            };
+            c.set = [s](Player* player, float value)
+            {
+                {
+                    std::unique_lock guard(lock);
+                    auto itr = players.find(player->GetGUID().GetCounter());
+                    if (itr == players.end())
+                        return std::string("Personal difficulty is not loaded for you yet.");
+                    itr->second.own[s] = value;
+                }
+                DynamicScalingDifficulty_Command::Save(player, s, value, false);
+                DynamicScalingDifficulty_Command::AfterChange(player);
+                return std::string();
+            };
+            c.reset = [s](Player* player)
+            {
+                if (!player->GetSession()->HasPermission(104403))   // .temucraft difficulty reset
+                    return std::string("You may not reset this one.");
+                {
+                    std::unique_lock guard(lock);
+                    auto itr = players.find(player->GetGUID().GetCounter());
+                    if (itr == players.end())
+                        return std::string("Personal difficulty is not loaded for you yet.");
+                    itr->second.own[s] = UNSET;
+                }
+                DynamicScalingDifficulty_Command::Save(player, s, 0.0f, true);
+                DynamicScalingDifficulty_Command::AfterChange(player);
+                return std::string();
+            };
+            TemucraftRegisterChoice(std::move(c));
+        }
+    }
+}
 
 void AddDynamicScalingDifficultyScripts()
 {
